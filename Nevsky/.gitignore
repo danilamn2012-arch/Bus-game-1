@@ -1,0 +1,6 @@
+game/.godot/
+*.blend1
+__pycache__/
+*.pyc
+*.keystore
+*.jks

@@ -1,0 +1,30 @@
+shader_type sky;
+uniform sampler2D clouds : repeat_enable, filter_linear_mipmap;
+uniform vec3 sun = vec3(-0.2,0.55,-0.4);
+uniform float night = 0.0;
+uniform float twilight = 0.0;
+uniform float cover = 0.0;
+uniform float scroll = 0.0;
+void sky() {
+	vec3 d = normalize(EYEDIR);
+	float h = clamp(d.y, 0., 1.);
+	vec3 zenith = mix(vec3(0.075,0.31,0.66),vec3(0.23,0.30,0.39),cover);
+	vec3 mist = mix(vec3(0.66,0.83,0.99),vec3(0.46,0.53,0.61),cover);
+	float east = max(0.,dot(sun,d));
+	mist = mix(mist, vec3(1.,0.42,0.21), twilight*(0.37+east*0.56));
+	mist = mix(mist, vec3(0.036,0.065,0.133),night);
+	zenith = mix(zenith,vec3(0.002,0.007,0.028),night);
+	vec3 c = mix(mist, zenith, pow(h,0.57));
+	vec2 uv = d.xz*0.19/(max(h,0.01)+0.085)+vec2(scroll,scroll*0.3);
+	float mask = texture(clouds,uv).r*0.77+texture(clouds,uv*3.1).r*0.23;
+	float cloud = smoothstep(0.47-0.34*cover,0.67-0.29*cover,mask)*smoothstep(0.0,0.18,h);
+	vec3 v = mix(vec3(1.09,1.08,1.08), vec3(.34,.39,.45),clamp((mask-.54)*1.6+cover*.49,0.,1.));
+	v = mix(v, vec3(1.16,.52,.22), twilight*(0.37+east*.57));
+	v = mix(v,vec3(.045,.065,.108),night);
+	c = mix(c,v,cloud*.94);
+	float halo = pow(east,24.)*.37+pow(east,500.)*.66+smoothstep(.9999,.99996,east)*5.;
+	c += halo*mix(vec3(1.,.98,.9),vec3(1.,.46,.14),twilight)*(1.-cover*.94)*(1.-night)*(1.-cloud*.77);
+	c += vec3(.9,.94,1.)*night*smoothstep(.9999,.99996,-dot(sun,d))*(1.-cloud);
+	if (d.y<0.) c = mix(mist,vec3(.093,.105,.118)*(1.-night*.88),smoothstep(0.,.28,-d.y));
+	COLOR = pow(c,vec3(0.454545));
+}
