@@ -1,15 +1,10 @@
 extends Node
-## Vehicle audio and onboard announcements. Inputs use SI units except RPM.
-## All layers and speech are baked to Vorbis; no synthesis on the target device.
+## Vehicle audio. Inputs use SI units except RPM.
+## Vehicle and environment audio use local Vorbis clips.
 const IDLE = [preload("res://audio/idle0.ogg"), preload("res://audio/idle1.ogg"), preload("res://audio/idle2.ogg")]
 const LOAD = [preload("res://audio/load0.ogg"), preload("res://audio/load1.ogg"), preload("res://audio/load2.ogg")]
 const IDLE_RPM = [720.0, 660.0, 600.0]
 const LOAD_RPM = [1800.0, 1680.0, 1560.0]
-const STOPS = [
-	preload("res://audio/stop0.ogg"), preload("res://audio/stop1.ogg"), preload("res://audio/stop2.ogg"),
-	preload("res://audio/stop3.ogg"), preload("res://audio/stop4.ogg"), preload("res://audio/stop5.ogg"),
-	preload("res://audio/stop6.ogg"), preload("res://audio/stop7.ogg"), preload("res://audio/stop8.ogg"),
-]
 const OPEN = preload("res://audio/open.ogg")
 const CLOSE = preload("res://audio/close.ogg")
 
@@ -33,7 +28,6 @@ var _horn: AudioStreamPlayer
 var _impact: AudioStreamPlayer
 var _indicator: AudioStreamPlayer
 var _reverse: AudioStreamPlayer
-var _pa: AudioStreamPlayer
 var _last_door := 0.0
 var _door_dir := 0
 var _inside := 0.0
@@ -43,7 +37,6 @@ var _reverse_timer := 0.0
 var _tick_high := false
 var _brake_pressure := 0.0
 var _vent_cooldown := 0.0
-var _duck := 1.0
 
 
 func _ready() -> void:
@@ -72,7 +65,6 @@ func _ready() -> void:
 	_reverse = _player(preload("res://audio/reverse.ogg"), 0.105, true)
 	_impact = _player(preload("res://audio/impact.ogg"), 0.46)
 	_indicator = _player(preload("res://audio/tick.ogg"), 0.16)
-	_pa = _player(STOPS[0], 0.5)
 	_ready_for_audio = true
 
 
@@ -116,14 +108,13 @@ func configure(index: int) -> void:
 	_wiper_tick = 0.0
 	_idle.play()
 	_load.play()
-	for player in [_pa, _doors, _valve, _bell, _horn, _impact, _indicator, _reverse]:
+	for player in [_doors, _valve, _bell, _horn, _impact, _indicator, _reverse]:
 		player.stop()
 	_last_door = 0
 	_door_dir = 0
 	_pedal = 0
 	_brake_pressure = 0
 	_vent_cooldown = 0.0
-	_duck = 1.0
 	_inside = 0.0
 	_tick_high = false
 	reverse(false)
@@ -139,8 +130,7 @@ func update(dt: float, speed: float, rpm: float, throttle: float, brake: float,
 	_inside = lerpf(_inside, 1.0 if interior else 0.0, smooth)
 	var enclosure := _inside * (1.0 - 0.47 * door)
 	_lowpass.cutoff_hz = lerpf(17500, 2020, enclosure)
-	_duck = lerpf(_duck, 0.64 if _pa.playing else 1.0, smooth)
-	var outside := (1.0 - enclosure * 0.37) * _duck
+	var outside := (1.0 - enclosure * 0.37)
 	var power := throttle if brake <= 0.025 and door <= 0.001 else 0.0
 	_pedal = lerpf(_pedal, power, smooth)
 	# Equal-power transition. RPM drives the firing frequency independently of
@@ -159,7 +149,6 @@ func update(dt: float, speed: float, rpm: float, throttle: float, brake: float,
 	_city.volume_linear = 0.18 * outside
 	_rain.volume_linear = lerpf(_rain.volume_linear, wet * 0.202 * outside, smooth)
 	_indicator.volume_linear = 0.098 + 0.09 * _inside
-	_pa.volume_linear = 0.45 + 0.10 * _inside
 	_retarder.pitch_scale = clampf(v / 13.0, 0.44, 1.65)
 	_retarder.volume_linear = lerpf(_retarder.volume_linear, 0.12 * outside * brake * smoothstep(2.0, 12.0, v), smooth)
 	_wiper_tick -= dt
@@ -219,9 +208,3 @@ func tick() -> void:
 		_tick_high = not _tick_high
 		_indicator.pitch_scale = 1.04 if _tick_high else 0.81
 		_indicator.play()
-
-
-func announce(index: int) -> void:
-	if _ready_for_audio and index >= 0 and index < STOPS.size():
-		_pa.stream = STOPS[index]
-		_pa.play()

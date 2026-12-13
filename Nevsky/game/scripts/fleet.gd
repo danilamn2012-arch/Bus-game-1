@@ -41,6 +41,28 @@ var _rear_camera: Camera3D
 var _mirror_plane: MeshInstance3D
 var _clock := 0.0
 
+const FINISHES = {"Baltic blue": [.32,.19], "Enamel cap": [.27,.21], "Alloy": [.78,.24], "Trim": [.89,.12], "Brushed": [.66,.29]}
+var finishes := {}
+
+func _finish(source:StandardMaterial3D) -> ShaderMaterial:
+    var key := source.resource_name
+    if not finishes.has(key):
+        var coat := ShaderMaterial.new()
+        coat.shader = preload("res://scripts/coachwork.gdshader")
+        coat.set_shader_parameter("frontage",preload("res://world/facades/nevsky.png"))
+        coat.set_shader_parameter("paint",source.albedo_color)
+        coat.set_shader_parameter("metal",FINISHES[key][0])
+        coat.set_shader_parameter("finish",FINISHES[key][1])
+        finishes[key]=coat
+    return finishes[key]
+
+func reflections(center:Vector3, heading:float, night:float, wet:float):
+    for coat in finishes.values():
+        coat.set_shader_parameter("road_origin",Vector2(center.x,center.z))
+        coat.set_shader_parameter("road_right",Vector2(cos(heading),-sin(heading)))
+        coat.set_shader_parameter("night",night)
+        coat.set_shader_parameter("wet",wet)
+
 func setup(index: int) -> void:
     if is_instance_valid(_model):
         mirror(false)
@@ -87,6 +109,8 @@ func setup(index: int) -> void:
             var mat := node.mesh.surface_get_material(slot) as StandardMaterial3D
             if mat and mat.resource_name == "Windshield":
                 node.set_surface_override_material(slot, _glass)
+            elif mat and FINISHES.has(mat.resource_name):
+                node.set_surface_override_material(slot, _finish(mat))
             elif mat and mat.resource_name in ["Brake lights", "Lamps", "Markers", "SignalLeft", "SignalRight"]:
                 var key := mat.resource_name
                 if not _emission.has(key):

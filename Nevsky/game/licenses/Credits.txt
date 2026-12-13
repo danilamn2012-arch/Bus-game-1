@@ -1,10 +1,7 @@
-Невский • Автобусный симулятор 0.1
+Невский • Автобусный симулятор 0.1.1
 
 Движок Godot 4.7.2. Лицензия MIT и сведения о компонентах приведены в Godot.txt.
 Модели сделаны в Blender 4.3.2 по визуальным ориентирам, включая предоставленные фотографии. Городская среда сочетает авторские 3D-модели и процедурную застройку. Названия марок принадлежат правообладателям. Проект не связан с производителями автобусов и городским перевозчиком.
 Карта © OpenStreetMap contributors, https://www.openstreetmap.org/copyright
 Производные данные карты в Map.txt под ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/
 Шрифт Open Sans, © 2010–2011 Google Corporation, Apache License 2.0. См. OpenSans.txt и Apache.txt.
-Объявления синтезированы заранее в Piper голосом ru_RU-denis-medium. Данные OHF Voice, CC0.
-https://huggingface.co/rhasspy/piper-voices/blob/main/ru/ru_RU/denis/medium/MODEL_CARD
-Движок синтеза и голосовая модель в сборку не входят.

@@ -64,14 +64,13 @@ var speeding=false
 var ready_to_drive=false
 var pointers={}
 var input_look=-999
+var fingers:Dictionary={}
 var external_lights=[]
 var _save:=ConfigFile.new()
 
 var _show_ui=true
 var _cam_dir:=0.
 var _saved_metrics={}
-var _target_call=-1
-var _announce_wait=0.
 var _delay=0.
 
 func _ready():
@@ -125,8 +124,6 @@ func _write_prefs():
 	_save.save(SETTINGS)
 
 func _select(idx:int):
-	yaw_view=0.
-	zoom=1.
 	bus=posmod(idx,3)
 	if is_instance_valid(fleet):
 		if fleet.has_method("mirror"): fleet.mirror(false)
@@ -162,7 +159,7 @@ func _select(idx:int):
 		blob.material_override=m
 		blob.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		blob.name="Contact"+str(i)
-	_drive_to(MENU_S)
+	_drive_to(MENU_S+(3.7 if bus==2 else 0.),0.)
 	_visuals(0.)
 
 func _drive_to(pos:float,across:=8.65,dir:=0.):
@@ -202,7 +199,6 @@ func _start():
 	_drive_to(road.stops[0][0])
 	lamps=false
 	speeding=false
-	_target_call=-1
 	collision_cooldown=0.0
 	speed_warning=0.
 	msg_left=0.
@@ -217,12 +213,11 @@ func _garage():
 		sound=null
 	people=0
 	next=0
-	_drive_to(MENU_S)
+	_drive_to(MENU_S+(3.7 if bus==2 else 0.),0.)
 	drive.setup(bus)
 	_camera(0,false)
 	weather.set_time(time_idx)
 	clock=0.
-	_target_call=-1
 	lamps=false
 	_view(0.)
 	_write_prefs()
@@ -238,6 +233,7 @@ func score()->int:
 func _change(new_state:String):
 	pointers.clear()
 	input_look=-999
+	fingers.clear()
 	_show_ui=true
 	state=new_state
 	if ui:
@@ -281,9 +277,6 @@ func _toggle_doors():
 			embarked=false
 			if next>=road.stops.size():
 				_delay=.97
-			else:
-				_announce_wait=1.1
-				_target_call=next
 	elif not can_board() and not free_mode:
 		toast("Для посадки остановитесь у знака в правой полосе",3.)
 
@@ -294,11 +287,6 @@ func _service(dt:float):
 		_delay-=dt
 		if _delay<=0.: _finish()
 		return
-	if _target_call>=0:
-		_announce_wait-=dt
-		if _announce_wait<=0:
-			sound.announce(_target_call)
-			_target_call=-1
 	if next>=road.stops.size(): return
 	if doors_open and door>.92 and boarding<0 and can_board():
 		var final:bool=next==road.stops.size()-1
@@ -418,6 +406,7 @@ func _stream(dt):
 	traffic.visible=state!="menu" and not (state in ["help","settings"] and previous=="menu")
 	if traffic.visible: traffic.step(dt,s,x,drive.speed,weather.night,clock)
 func _visuals(dt):
+	fleet.reflections(road.point(s),road.yaw(s),weather.night,weather.wet)
 	var lights=lamps or weather.night>.15 or weather.rain>.18 or weather.mist>.2
 	fleet.rotation.x=drive.pitch*.18
 	fleet.rotation.z=drive.roll*.5
@@ -457,14 +446,13 @@ func _view(dt:float):
 	var menu=state=="menu" or (state in ["help","settings"] and previous=="menu")
 	if menu:
 		var factor:float=maxf(1.,(16./9.)/get_viewport().get_visible_rect().size.aspect())
-		cam.fov=rad_to_deg(2.*atan(tan(deg_to_rad(21.5 if bus!=2 else 20.25))*factor))
-		var dist:=1.0 if bus==1 else (1.25 if bus==2 else .86)
-		var base=road.point(MENU_S,8.65,0.)
-		var offset:=Vector3(8.8,2.10,-13.6)*dist
-		cam.position=base+offset.rotated(Vector3.UP,yaw_view)*zoom
-		var focus:Vector3=base+Vector3(0,2.40,1.15 if bus==2 else .05)
-		cam.look_at(focus)
-		cam.rotate_y(.153)
+		# Optical zoom keeps the orbit clear of the long articulated coach.
+		cam.fov=rad_to_deg(2.*atan(tan(deg_to_rad(26.5))*factor*zoom))
+		var pivot:Vector3=road.point(MENU_S,0.,1.67)
+		var offset:=Vector3(9.8,1.15,-13.6)
+		cam.position=pivot+offset.rotated(Vector3.UP,yaw_view)
+		cam.look_at(pivot)
+		cam.rotate_y(.17*zoom)
 		return
 	_cam_dir=lerp_angle(_cam_dir,drive.rotation.y,1.-exp(-dt*6.))
 	var yaw:float=drive.rotation.y+yaw_view
@@ -472,14 +460,14 @@ func _view(dt:float):
 	match camera_id:
 		0,3:
 			var rear:bool=camera_id==0
-			cam.fov=57.0
+			cam.fov=rad_to_deg(2.*atan(tan(deg_to_rad(28.5))*zoom))
 			var z:float=8.8+(12.7 if bus==2 and rear else LENGTH[bus]*.5)
-			var offset:=Vector3(0.,0.,(z if rear else -z)*zoom)
+			var offset:=Vector3(0.,0.,(z if rear else -z))
 			var dir:float=_cam_dir+yaw_view
 			var target:Vector3=base+Vector3.UP*1.5
-			var height:float=clampf((5.65+tilt*z)*zoom,1.3,14.)
+			var height:float=clampf(5.65+tilt*z,1.1,14.)
 			cam.position=base+offset.rotated(Vector3.UP,dir)+Vector3.UP*height
-			cam.look_at(target+Vector3.FORWARD.rotated(Vector3.UP,dir)*(3.0 if rear else 0.))
+			cam.look_at(target+Vector3.FORWARD.rotated(Vector3.UP,dir)*(3.0*minf(zoom,1.) if rear else 0.))
 		1,2:
 			cam.position=fleet.to_global(fleet.eye if camera_id==1 else fleet.salon)
 			cam.fov=(66. if camera_id==1 else 72.)*zoom
@@ -633,30 +621,45 @@ func _input(e):
 		if e.button_index==MOUSE_BUTTON_LEFT: _pointer(-1,e.position,e.pressed)
 		if e.button_index==MOUSE_BUTTON_RIGHT and e.pressed and state in ["menu","play"]: _camera(camera_id,false)
 		if e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
-			zoom=clampf(zoom+(.055 if e.button_index==MOUSE_BUTTON_WHEEL_DOWN else -.055),.78,1.35)
+			_zoom(pow(1.11, (1. if e.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1.) * maxf(e.factor,0.2)))
 	elif e is InputEventScreenTouch:
 		_pointer(e.index,e.position,e.pressed)
 	elif e is InputEventMouseMotion and input_look==-1:
 		_look(e.relative)
 	elif e is InputEventScreenDrag:
-		if e.index==input_look: _look(e.relative)
+		if fingers.has(e.index):
+			var old_span:=_span()
+			fingers[e.index]=e.position
+			if fingers.size()==2:
+				var span:=_span()
+				if minf(old_span,span)>10.: _zoom(old_span/span)
+			elif fingers.size()==1: _look(e.relative)
 		elif pointers.get(e.index,"") in ["left","right","brake","gas"]:
 			var under=ui.hit(e.position)
 			if under in ["left","right","brake","gas"]: pointers[e.index]=under
 func _pointer(id:int,pos:Vector2,down:bool):
 	if not down:
 		pointers.erase(id)
+		fingers.erase(id)
 		if id==input_look: input_look=-999
 		return
 	var what:String=ui.hit(pos) if ui.visible else ""
 	if what=="" and state in ["menu","play"]:
-		input_look=id
+		if id>=0: fingers[id]=pos
+		else: input_look=id
 	elif what!="":
 		pointers[id]=what
 		action(what)
+func _span()->float:
+	if fingers.size()!=2: return 0.
+	var points:=fingers.values()
+	return points[0].distance_to(points[1])
+
+func _zoom(scale_factor:float):
+	if state not in ["menu","play"]: return
+	zoom=clampf(zoom*scale_factor,.32,1.45 if state=="menu" or camera_id in [0,3,4] else 1.25)
+
 func _look(motion:Vector2):
-	yaw_view-=motion.x*.0042
-	if state=="menu":
-		yaw_view=clampf(yaw_view,-.48,.65)
-		return
-	tilt=clampf(tilt-motion.y*.003,-.6,.66)
+	yaw_view=wrapf(yaw_view-motion.x*.0042*minf(zoom,1.),-PI,PI)
+	if state=="play":
+		tilt=clampf(tilt+motion.y*.003*minf(zoom,1.),-.6,.66)

@@ -168,7 +168,6 @@ func sound_run() -> void:
 		for frame in 25:
 			sound.update(0.02, 12, 1500, 1.0, 0.0, 0.0, 0.75, model == 1)
 		sound.tick()
-		sound.announce(model)
 		# Headless Godot may catch up simulation time after a long frame.
 		# Wait on the independent audio thread, with a wall-clock timeout.
 		var deadline := Time.get_ticks_msec() + 1800
@@ -180,12 +179,8 @@ func sound_run() -> void:
 			peak = maxf(peak, maxf(absf(frame.x), absf(frame.y)))
 		expect(sound._idle.playing and sound._load.playing, "Engine playback failed")
 		expect(sound._rain.playing and sound._road.playing, "Ambience playback failed")
-		expect(sound._pa.playing, "Announcement playback failed")
 		expect(peak > 0.01 and peak < 1.0, "Silent or clipping audio mix")
 		print("  Audio %d: %d frames, peak %.3f" % [model, frames.size(), peak])
-	expect(sound.STOPS.size() == route.stops.size(), "Announcement count")
-	for clip in sound.STOPS:
-		expect(clip.get_length() > 3.0, "Short PA clip")
 	sound.queue_free()
 	var cleanup := Time.get_ticks_msec() + 220
 	while Time.get_ticks_msec() < cleanup:
